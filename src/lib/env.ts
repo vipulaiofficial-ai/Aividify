@@ -11,8 +11,11 @@ export function requireEnv(name: string): string {
 }
 
 export const env = {
+  /** Vercel tells the app its production domain, so APP_URL is only needed there to override it. */
   get appUrl() {
-    return (read("APP_URL") ?? "http://localhost:3000").replace(/\/$/, "");
+    const vercelDomain = read("VERCEL_PROJECT_PRODUCTION_URL");
+    const url = read("APP_URL") ?? (vercelDomain ? `https://${vercelDomain}` : "http://localhost:3000");
+    return url.replace(/\/$/, "");
   },
   get stripeSecret() {
     return read("STRIPE_SECRET_KEY");

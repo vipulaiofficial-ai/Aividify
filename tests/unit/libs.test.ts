@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { decryptSecret, encryptSecret, safeEqual } from "@/lib/crypto";
+import { env } from "@/lib/env";
 import { matches, sniff } from "@/lib/media/rules";
 import { assertPublicUrl } from "@/lib/media/storage";
 import { adScenes, splitStory } from "@/lib/story/split";
@@ -15,6 +16,22 @@ describe("secrets", () => {
     expect(() => decryptSecret(sealed.slice(0, -4) + "AAA=", "provider:fal")).toThrow();
     expect(safeEqual("a", "a")).toBe(true);
     expect(safeEqual("a", "ab")).toBe(false);
+  });
+});
+
+describe("public address", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("uses APP_URL, then Vercel's production domain, then localhost", () => {
+    vi.stubEnv("APP_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    expect(env.appUrl).toBe("http://localhost:3000");
+    expect(env.webhooksReachable).toBe(false);
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "aividify.vercel.app");
+    expect(env.appUrl).toBe("https://aividify.vercel.app");
+    expect(env.webhooksReachable).toBe(true);
+    vi.stubEnv("APP_URL", "https://aividify.com/");
+    expect(env.appUrl).toBe("https://aividify.com");
   });
 });
 
