@@ -10,7 +10,7 @@
    ```
 2. **Authentication > URL configuration**: set the site URL to your domain and add `https://YOUR_DOMAIN/**` as a redirect URL.
 3. **Authentication > Sign in**: keep email confirmation on and set the minimum password length to 8.
-4. **Authentication > SMTP**: add your own mail service. The built-in one sends only a few emails an hour.
+4. **Authentication > SMTP**: add your own mail service. The built-in one only reaches members of your Supabase organization, and sends 2 emails an hour. Until you add your own, nobody else can confirm an account.
 5. **Storage > Settings**: raise the upload limit to 500 MB. The free plan caps files at 50 MB, which blocks longer videos.
 
 The migrations create the private `assets` and `videos` buckets and the public `showcase` bucket.
@@ -19,7 +19,8 @@ The migrations create the private `assets` and `videos` buckets and the public `
 
 Host it anywhere that runs Next.js on Node 22. Set every value from `.env.example`:
 
-- `APP_URL` is your public https address. Provider webhooks go there.
+- `APP_URL` is your public https address. Provider webhooks go there. On Vercel you can leave it out if **Enable access to System Environment Variables** is on in the project's environment variable settings.
+- Set the values before the first build. The build stops if the Supabase values are missing, and changed values need a redeploy.
 - `npm run secrets` creates `ENCRYPTION_KEY` and `CRON_SECRET`. **Back up `ENCRYPTION_KEY`.** Without it, saved provider keys can't be opened and must be entered again.
 - `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY` and `ANTHROPIC_API_KEY` are server secrets.
 
@@ -33,11 +34,17 @@ Open pages and webhooks move jobs along, but only the worker guarantees that job
   ```
 - **Supabase**: turn on `pg_cron` and `pg_net`, then run:
   ```sql
+  -- Once. Creates the secret inside the database, so nobody has to type it.
+  select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'aividify_cron_secret');
+
   select cron.schedule('aividify-worker', '* * * * *', $$
     select net.http_get('https://YOUR_DOMAIN/api/cron/worker',
-      headers := '{"Authorization":"Bearer YOUR_CRON_SECRET"}'::jsonb)
+      headers := jsonb_build_object('Authorization', 'Bearer ' ||
+        (select decrypted_secret from vault.decrypted_secrets where name = 'aividify_cron_secret')),
+      timeout_milliseconds := 60000)
   $$);
   ```
+  `CRON_SECRET` in the app must be the same value. Section 6 shows how to read it.
 - **Your own server**: keep `npm run worker` running.
 
 ## 4. AI providers
@@ -55,6 +62,32 @@ Open pages and webhooks move jobs along, but only the worker guarantees that job
 3. Set `STRIPE_WEBHOOK_SECRET` to that webhook's signing secret.
 4. Turn on the customer portal in Stripe and allow plan changes and cancellation.
 5. Buy a plan and a credit pack in Stripe's test mode first.
+
+## 6. Without a terminal
+
+Everything above can be done in a browser, a phone's included.
+
+- **Secrets**: run this once in the Supabase SQL editor and paste the result into the **Key** field of Vercel's environment variables form, which splits it into separate values. Running it again makes a different `ENCRYPTION_KEY`, so save the first one.
+  ```sql
+  select 'ENCRYPTION_KEY=' || encode(extensions.gen_random_bytes(32), 'base64') || chr(10) ||
+         'CRON_SECRET=' || decrypted_secret
+  from vault.decrypted_secrets where name = 'aividify_cron_secret';
+  ```
+- **First admin**: register in the live app, then run this in the SQL editor:
+  ```sql
+  update public.profiles set role = 'admin' where email = 'you@example.com';
+  ```
+
+## What hosting costs
+
+| | Free | Paid |
+| --- | --- | --- |
+| Vercel | Hobby: non-commercial use only, cron jobs once a day | Pro: $20 per developer a month |
+| Supabase | 1 GB of files, 50 MB per file, 5 GB of traffic, paused after a week without use | Pro: from $25 a month |
+
+Vercel Hobby can't deploy a private repository that an organization owns, and for other private repositories every commit author must own the Vercel account. A public repository has no such limit.
+
+Checked in December 2026.
 
 ## Before you announce it
 
