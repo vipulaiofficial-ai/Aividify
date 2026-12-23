@@ -89,6 +89,8 @@ Everything above can be done in a browser, a phone's included.
 
 Vercel Hobby can't deploy a private repository that an organization owns, and for other private repositories every commit author must own the Vercel account. A public repository has no such limit.
 
+To connect a repository that belongs to a personal GitHub account, sign in to Vercel with that account. [Collaborators can't connect it](https://vercel.com/docs/git/vercel-for-github#check-your-repository-permissions).
+
 Checked in December 2026.
 
 ## Before you announce it
