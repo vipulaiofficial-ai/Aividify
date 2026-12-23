@@ -15,5 +15,6 @@ Object.assign(process.env, {
   FAL_BASE_URL: `${mock}/fal`,
   FAL_JWKS_URL: `${mock}/fal/jwks`,
   REPLICATE_BASE_URL: `${mock}/replicate`,
+  AIVIDIFY_ENGINE_LOCAL_ORIGIN: mock,
   RUNWAY_BASE_URL: `${mock}/runway`,
 });

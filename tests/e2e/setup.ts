@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { ENGINE_KEY, GOOD_KEY } from "../support/mock-provider";
 import { control, db, makeUser, signIn } from "./helpers";
 
 test("an admin sees unavailable models, then connects the providers", async ({ page }) => {
@@ -20,7 +21,7 @@ test("an admin sees unavailable models, then connects the providers", async ({ p
   await expect(page.getByRole("button", { name: /^Generate/ }).last()).toBeDisabled();
 
   await page.goto("/admin/providers");
-  for (const [name, id] of [["fal", "fal"], ["Replicate", "replicate"], ["Runway", "runway"]]) {
+  for (const [name, id] of [["Aividify Engine", "aividify"], ["fal", "fal"], ["Replicate", "replicate"], ["Runway", "runway"]]) {
     const field = page.getByLabel(new RegExp(`${name}.* API key`, "i"));
     const card = page.locator("section").filter({ has: field });
     if (id === "fal") {
@@ -28,11 +29,11 @@ test("an admin sees unavailable models, then connects the providers", async ({ p
       await card.getByRole("button", { name: "Save" }).click();
       await expect(card.getByText("Check failed")).toBeVisible();
     }
-    await field.fill("test-key-good");
+    await field.fill(id === "aividify" ? ENGINE_KEY : GOOD_KEY);
     await card.getByRole("button", { name: "Save" }).click();
     await expect(card.getByText("Connected")).toBeVisible();
     await expect(card.getByText("Key ending in good")).toBeVisible();
   }
   const { data } = await db().from("ai_providers").select("key_ciphertext");
-  for (const row of data!) expect(row.key_ciphertext).not.toContain("test-key-good");
+  for (const row of data!) expect(row.key_ciphertext).not.toContain(GOOD_KEY);
 });

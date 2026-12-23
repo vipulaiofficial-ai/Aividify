@@ -24,7 +24,7 @@ export default defineConfig({
     { command: "npx tsx tests/support/mock-provider.ts", port: 4555, reuseExistingServer: true },
     {
       command: `npx next start -p ${PORT}`, port: PORT, reuseExistingServer: true, stdout: "ignore",
-      env: { APP_URL: `http://localhost:${PORT}`, FAL_BASE_URL: `${mock}/fal`, FAL_JWKS_URL: `${mock}/fal/jwks`, REPLICATE_BASE_URL: `${mock}/replicate`, RUNWAY_BASE_URL: `${mock}/runway` },
+      env: { APP_URL: `http://localhost:${PORT}`, FAL_BASE_URL: `${mock}/fal`, FAL_JWKS_URL: `${mock}/fal/jwks`, REPLICATE_BASE_URL: `${mock}/replicate`, RUNWAY_BASE_URL: `${mock}/runway`, AIVIDIFY_ENGINE_LOCAL_ORIGIN: mock },
     },
   ],
 });

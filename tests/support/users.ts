@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { adminDb } from "@/lib/supabase/admin";
 import { encryptSecret } from "@/lib/crypto";
-import { GOOD_KEY } from "./mock-provider";
+import { ENGINE_KEY, GOOD_KEY } from "./mock-provider";
 
 export const PASSWORD = "Correct-horse-42";
 
@@ -30,9 +30,9 @@ export async function account(id: string) {
 }
 
 export async function connectProviders(connected = true) {
-  for (const id of ["fal", "replicate", "runway"]) {
+  for (const id of ["aividify", "fal", "replicate", "runway"]) {
     await adminDb().from("ai_providers").update({
-      key_ciphertext: connected ? encryptSecret(GOOD_KEY, `provider:${id}`) : null, key_last4: connected ? "good" : null, enabled: true,
+      key_ciphertext: connected ? encryptSecret(id === "aividify" ? ENGINE_KEY : GOOD_KEY, `provider:${id}`) : null, key_last4: connected ? "good" : null, enabled: true,
     }).eq("id", id);
   }
 }

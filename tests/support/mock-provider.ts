@@ -1,5 +1,5 @@
 /**
- * TEST ONLY. A local HTTP server that answers like fal, Replicate and Runway, so the real adapters
+ * TEST ONLY. A local HTTP server that answers like fal, Replicate, Runway and our own engine, so the real adapters
  * can be exercised without keys. It is never imported by the app.
  */
 import { createServer, type Server } from "node:http";
@@ -11,6 +11,8 @@ import { join } from "node:path";
 
 export const MOCK_PORT = 4555;
 export const GOOD_KEY = "test-key-good";
+/** Our own engine's key carries its address. */
+export const ENGINE_KEY = `http://127.0.0.1:${MOCK_PORT}/aividify#${GOOD_KEY}`;
 export const falKeys = generateKeyPairSync("ed25519");
 export const replicateSecret = Buffer.from("replicate-signing-secret").toString("base64");
 
@@ -42,7 +44,7 @@ export function startMockProvider(port = MOCK_PORT) {
       Object.assign(state, body);
       return send(200, { behavior: state.behavior });
     }
-    if (provider === "file.mp4") {
+    if (url.pathname.endsWith("/file.mp4")) {
       const data = state.behavior === "corrupt" ? Buffer.from("this is not a video") : clip;
       res.writeHead(200, { "Content-Type": "video/mp4", "Content-Length": data.length });
       return res.end(data);
@@ -69,15 +71,20 @@ export function startMockProvider(port = MOCK_PORT) {
       if (state.behavior === "reject") return send(422, { detail: [{ msg: "duration is not valid" }] });
       const newId = `req-${++counter}`;
       state.requests.set(newId, { polls: 0, canceled: false });
-      return send(200, provider === "fal" ? { request_id: newId } : { id: newId, status: "starting" });
+      return send(200, provider === "aividify" ? { id: newId } : provider === "fal" ? { request_id: newId } : { id: newId, status: "starting" });
     }
     if (req.method === "PUT" || req.method === "DELETE" || url.pathname.endsWith("/cancel")) {
       if (request) request.canceled = true;
+      if (provider === "aividify") return send(200, { id, state: request && request.polls < 2 ? "queued" : "running" });
       return send(200, {});
     }
-    if (url.pathname.endsWith("/account") || url.pathname.endsWith("/organization")) return send(200, {});
+    if (url.pathname.endsWith("/health") || url.pathname.endsWith("/account") || url.pathname.endsWith("/organization")) return send(200, {});
     if (url.pathname.endsWith("/webhooks/default/secret")) return send(200, { key: `whsec_${replicateSecret}` });
     if (!request) return send(404, { detail: "Request not found" });
+    if (provider === "aividify") {
+      if (!done) return send(200, { id, state: request.polls < 2 ? "queued" : "running", progress: 0.4 });
+      return send(200, failed ? { id, state: "failed", code: "engine_error", message: reason } : { id, state: "succeeded", video: "/file.mp4" });
+    }
     if (provider === "fal") {
       if (!url.pathname.endsWith("/status")) return send(200, { video: { url: output } });
       if (!done) return send(200, { status: request.polls < 2 ? "IN_QUEUE" : "IN_PROGRESS", queue_position: 1 });
