@@ -220,6 +220,17 @@ describe("our own engine", () => {
       body: { prompt: "A paper boat in the rain.", seed: 7, duration: 3, aspect_ratio: "9:16", resolution: "480p" },
     }]);
   });
+  it("sends a prompt for each shot of a long video, and keeps it off the free plan", async () => {
+    const long = { modelId: "aividify-1", settings: { aspect: "9:16", resolution: 480, duration: 50 } } as const;
+    const free = await createUser({ credits: 500 });
+    await expect(createGeneration(free.id, request(long))).rejects.toMatchObject({ code: "PLAN_DURATION" });
+    const user = await createUser({ plan: "creator", credits: 500 });
+    const [job] = await createGeneration(user.id, request(long));
+    expect(job.credits_cost).toBe(100);
+    await step(job.id);
+    expect(mock.state.submissions[0].body.shots).toHaveLength(10);
+    expect(mock.state.submissions[0].body.duration).toBe(50);
+  });
   it("refunds a cancel only while the job waits for a GPU", async () => {
     const user = await createUser({ plan: "creator", credits: 200 });
     for (const [polls, credit] of [[1, "refunded"], [3, "charged"]] as const) {

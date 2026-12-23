@@ -65,7 +65,7 @@ def test_renders_a_playable_video(mode, tmp_path, tokenizer, monkeypatch):
     experts = set()
     pipe.transformer.register_forward_hook(lambda *_: experts.add("high"))
     pipe.transformer_2.register_forward_hook(lambda *_: experts.add("low"))
-    job = {"prompt": "a boat", "resolution": "480p", "aspect_ratio": "9:16", "duration": 3, "seed": 5}
+    job = {"prompt": "a boat", "resolution": "480p", "aspect_ratio": "9:16", "duration": 3, "seed": 5, "shots": []}
     image = Image.new("RGB", (300, 400), "teal") if mode == "image-to-video" else None
     progress = []
     frames = worker.render(pipe, job, image, progress.append)
@@ -74,10 +74,38 @@ def test_renders_a_playable_video(mode, tmp_path, tokenizer, monkeypatch):
     assert experts == {"high", "low"}
     assert np.array_equal(frames, worker.render(pipe, job, image, progress.append)), "the same seed gives the same video"
 
-    worker.write_mp4(frames, tmp_path / "out.mp4")
+    worker.write_mp4([frames], tmp_path / "out.mp4", "480p")
     data = (tmp_path / "out.mp4").read_bytes()
     assert data.index(b"moov") < data.index(b"mdat"), "browsers can start before the download ends"
     assert imageio.get_reader(tmp_path / "out.mp4").count_frames() == 9
+
+
+def test_a_long_video_continues_each_shot_from_the_last_frame(tmp_path, tokenizer, monkeypatch):
+    monkeypatch.setattr(worker, "size_for_image", lambda *_: (32, 48))
+    monkeypatch.setattr(worker, "frame_count", lambda _: 9)
+    tiny_model("image-to-video", tmp_path / "model", tokenizer)
+    pipe = worker.load("image-to-video", tmp_path / "model", device="cpu")
+    calls = []
+    render = worker.render
+    monkeypatch.setattr(worker, "render", lambda *a: calls.append((np.asarray(a[2]), a[4], a[5])) or render(*a))
+
+    job = {"prompt": "a", "resolution": "480p", "duration": 50, "seed": 5, "shots": ["a", "b", "c", "d"]}
+    first = np.random.default_rng(0).integers(0, 255, (9, 48, 32, 3), np.uint8)
+    progress = []
+    clips = list(worker.continue_shots(pipe, job, first[-1], 1, progress.append))
+    assert [c[1:] for c in calls] == [("b", 1), ("c", 2), ("d", 3)]
+    assert np.array_equal(calls[0][0], first[-1]) and np.array_equal(calls[1][0], clips[0][-1])
+    assert progress == sorted(progress) and progress[0] > 0.25
+
+    worker.write_mp4([first, *clips], tmp_path / "long.mp4", "480p")
+    assert imageio.get_reader(tmp_path / "long.mp4").count_frames() == 9 + 3 * 8
+
+
+def test_the_longest_video_fits_the_free_storage_limit(tmp_path):
+    """Noise is the hardest thing to compress, so real videos are smaller."""
+    noise = np.random.default_rng(0).integers(0, 255, (80, 720, 1280, 3), np.uint8)
+    worker.write_mp4([noise], tmp_path / "noise.mp4", "720p")
+    assert (tmp_path / "noise.mp4").stat().st_size * 12 < 50 * 1000 * 1000
 
 
 @pytest.mark.parametrize("mode", ["text-to-video", "image-to-video"])

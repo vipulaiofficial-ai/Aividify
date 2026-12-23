@@ -2,7 +2,7 @@
 
 import io
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import imageio.v2 as imageio
@@ -11,10 +11,11 @@ import torch
 from diffusers import AutoencoderKLWan, UniPCMultistepScheduler, WanImageToVideoPipeline, WanPipeline
 from PIL import Image, ImageOps
 
-from spec import FPS, SIZES, frame_count, size_for_image
+from spec import FPS, SHOT_SECONDS, SIZES, frame_count, size_for_image
 
 STEPS = 4
 FLOW_SHIFT = 5.0
+MAX_BITRATE = {"480p": "3M", "720p": "5M"}  # Keeps a 60 second video under 40 MB. Aividify's free storage takes 50 MB.
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 LORA_REPO = "lightx2v/Wan2.2-Lightning"
 MODELS = {
@@ -62,8 +63,8 @@ def open_image(data: bytes) -> Image.Image:
         raise BadInput("The image could not be read.") from None
 
 
-def render(pipe, job: dict, image: Image.Image | None, on_progress: Callable[[float], None]) -> np.ndarray:
-    """Returns the frames as (frames, height, width, 3) bytes."""
+def render(pipe, job: dict, image: Image.Image | None, on_progress: Callable[[float], None], prompt: str | None = None, shot: int = 0) -> np.ndarray:
+    """Renders one clip. Returns the frames as (frames, height, width, 3) bytes."""
     inputs = {}
     if image is None:
         width, height = SIZES[job["resolution"], job["aspect_ratio"]]
@@ -76,12 +77,12 @@ def render(pipe, job: dict, image: Image.Image | None, on_progress: Callable[[fl
         return kwargs
 
     generator = torch.Generator("cpu")
-    generator.manual_seed(job["seed"]) if job["seed"] is not None else generator.seed()
+    generator.manual_seed(job["seed"] + shot) if job["seed"] is not None else generator.seed()
     frames = pipe(
-        prompt=job["prompt"],
+        prompt=prompt or job["prompt"],
         width=width,
         height=height,
-        num_frames=frame_count(job["duration"]),
+        num_frames=frame_count(min(job["duration"], SHOT_SECONDS)),
         num_inference_steps=STEPS,
         guidance_scale=1.0,  # The 4-step LoRAs are made to run without guidance.
         guidance_scale_2=1.0,
@@ -93,7 +94,21 @@ def render(pipe, job: dict, image: Image.Image | None, on_progress: Callable[[fl
     return (np.asarray(frames) * 255).round().astype(np.uint8)
 
 
-def write_mp4(frames: np.ndarray, path: Path) -> None:
-    with imageio.get_writer(path, fps=FPS, codec="libx264", quality=8, output_params=["-movflags", "+faststart"]) as writer:
-        for frame in frames:
-            writer.append_data(frame)
+def continue_shots(pipe, job: dict, last_frame: np.ndarray, first_shot: int, on_progress: Callable[[float], None]) -> Iterable[np.ndarray]:
+    """Renders the remaining shots. Each one starts from the last frame of the one before, which keeps
+    the people and the place alike. Small errors do add up, so late shots drift from the first."""
+    shots = job["shots"]
+    for index in range(first_shot, len(shots)):
+        frames = render(pipe, job, Image.fromarray(last_frame), lambda p, i=index: on_progress((i + p) / len(shots)), shots[index], index)
+        last_frame = frames[-1]
+        yield frames[1:]  # The first frame repeats the last one of the shot before.
+
+
+def write_mp4(clips: Iterable[np.ndarray], path: Path, resolution: str) -> None:
+    """Joins the clips into one file, writing each as it arrives."""
+    rate = MAX_BITRATE[resolution]
+    params = ["-crf", "18", "-maxrate", rate, "-bufsize", rate, "-movflags", "+faststart"]
+    with imageio.get_writer(path, fps=FPS, codec="libx264", quality=None, output_params=params) as writer:
+        for frames in clips:
+            for frame in frames:
+                writer.append_data(frame)

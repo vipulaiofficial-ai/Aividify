@@ -54,7 +54,7 @@ def test_refuses_a_short_key(backend):
 
 
 def test_a_job_from_start_to_download(client, backend):
-    body = {"prompt": "A boat", "aspect_ratio": "9:16", "resolution": "720p", "duration": 5, "seed": 7}
+    body = {"prompt": "A boat", "aspect_ratio": "9:16", "resolution": "720p", "duration": 5, "seed": 7, "shots": []}
     assert client.post("/v1/text-to-video", json=body, headers=AUTH).json() == {"id": JOB}
     assert backend.started == [("text-to-video", body)]
     assert client.get(f"/v1/jobs/{JOB}", headers=AUTH).json() == {"id": JOB, "state": "queued"}
@@ -69,13 +69,21 @@ def test_a_job_from_start_to_download(client, backend):
 
 def test_refuses_what_the_model_cannot_do(client, backend):
     good = {"prompt": "A boat"}
-    for bad in [{"duration": 10}, {"resolution": "1080p"}, {"aspect_ratio": "4:5"}, {"prompt": ""}, {"seed": -1}, {"extra": 1}]:
+    for bad in [{"duration": 10}, {"resolution": "1080p"}, {"aspect_ratio": "4:5"}, {"prompt": ""}, {"seed": -1}, {"extra": 1}, {"duration": 50}, {"duration": 50, "shots": ["a"] * 9}, {"duration": 5, "shots": ["a"]}]:
         assert client.post("/v1/text-to-video", json={**good, **bad}, headers=AUTH).status_code == 422
     for url in [None, "http://example.com/a.png", "file:///etc/passwd"]:
         assert client.post("/v1/image-to-video", json={**good, "image_url": url}, headers=AUTH).status_code == 422
     blocked = client.post("/v1/text-to-video", json={"prompt": "a nude person"}, headers=AUTH)
     assert blocked.status_code == 422 and "content policy" in blocked.json()["detail"]
+    hidden = client.post("/v1/text-to-video", json={**good, "duration": 50, "shots": ["a boat"] * 9 + ["a nude person"]}, headers=AUTH)
+    assert "content policy" in hidden.json()["detail"]
     assert not backend.started
+
+
+def test_accepts_a_long_video(client, backend):
+    shots = [f"shot {i}" for i in range(12)]
+    assert client.post("/v1/text-to-video", json={"prompt": "A boat", "duration": 60, "shots": shots}, headers=AUTH).status_code == 200
+    assert backend.started[0][1]["shots"] == shots
 
 
 def test_cancel_reports_whether_the_gpu_had_started(client, backend):

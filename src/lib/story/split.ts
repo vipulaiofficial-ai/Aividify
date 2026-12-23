@@ -2,7 +2,7 @@ import type { AdBrief, SceneDraft } from "./model";
 
 const WORDS_PER_SECOND = 2.5;
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
-const sentences = (s: string) => clean(s).match(/[^.!?।]+[.!?।]+["'”’)]*|[^.!?।]+$/g)?.map(clean).filter(Boolean) ?? [];
+export const sentences = (s: string) => clean(s).match(/[^.!?।]+[.!?।]+["'”’)]*|[^.!?।]+$/g)?.map(clean).filter(Boolean) ?? [];
 const HEADING = /^(?:#+\s*)?(?:scene\s*\d*|int\.|ext\.|int\/ext\.)\s*[:.\-–]?\s*/i;
 
 /** Built-in splitter: follows headings and paragraphs, and cuts long passages at sentence ends. */

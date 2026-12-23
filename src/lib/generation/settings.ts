@@ -35,7 +35,7 @@ export function fitSettings(model: Pick<ModelView, "capabilities">, mode: Mode, 
   return {
     aspect: aspects.length ? (wanted.aspect && aspects.includes(wanted.aspect) ? wanted.aspect : aspects[0]) : undefined,
     resolution: (resolutions.length ? nearest(resolutions, wanted.resolution ?? 720) : caps.resolutions[0]) as Resolution,
-    duration: durations.length ? nearest(durations, wanted.duration ?? 5) : undefined,
+    duration: durations.length ? nearest(durations, wanted.duration ?? caps.default_duration ?? 5) : undefined,
     negativePrompt: caps.negative_prompt ? wanted.negativePrompt : undefined,
     seed: caps.seed ? wanted.seed : undefined,
     audio: caps.audio ? (wanted.audio ?? false) : undefined,

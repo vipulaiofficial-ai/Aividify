@@ -7,6 +7,8 @@ export interface GenerationRequest {
   map: RequestMap;
   prompt: string;
   settings: Settings;
+  /** One prompt per shot, for models that join shots into a long video. */
+  shots?: string[];
   /** Short-lived signed links to the user's private files. */
   imageUrl?: string;
   videoUrl?: string;

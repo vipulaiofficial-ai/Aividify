@@ -19,6 +19,8 @@ IDLE_SECONDS = 60  # How long a GPU waits for the next job. You pay for this tim
 MAX_GPUS_PER_MODE = 1  # Raise this when jobs queue up. It also caps what a busy hour can cost.
 KEEP_VIDEOS_SECONDS = 2 * 24 * 3600
 
+VIDEOS = Path("/videos")
+
 app = modal.App("aividify-engine")
 models = modal.Volume.from_name("aividify-models", create_if_missing=True)
 videos = modal.Volume.from_name("aividify-videos", create_if_missing=True)
@@ -59,9 +61,21 @@ def prepare_models() -> None:
     list(prepare_model.map(["text-to-video", "image-to-video"]))
 
 
+class Canceled(Exception):
+    pass
+
+
+def is_canceled(job_id: str) -> bool:
+    return bool(jobs.get(f"canceled:{job_id}"))
+
+
+def report(job_id: str, progress: float) -> None:
+    jobs[f"state:{job_id}"] = {"state": "running", "progress": round(progress, 3)}
+
+
 @app.cls(
-    image=gpu_image, gpu=GPU, cpu=4, memory=32 * 1024, volumes={"/models": models.read_only(), "/videos": videos},
-    max_containers=MAX_GPUS_PER_MODE, scaledown_window=IDLE_SECONDS, startup_timeout=20 * 60, timeout=15 * 60,
+    image=gpu_image, gpu=GPU, cpu=4, memory=32 * 1024, volumes={"/models": models.read_only(), str(VIDEOS): videos},
+    max_containers=MAX_GPUS_PER_MODE, scaledown_window=IDLE_SECONDS, startup_timeout=20 * 60, timeout=45 * 60,
 )
 class Engine:
     mode: str = modal.parameter()
@@ -76,20 +90,76 @@ class Engine:
 
     @modal.method()
     def run(self, job_id: str, job: dict) -> None:
+        """Renders a clip, or the first shot of a long video."""
+        import numpy as np
+
+        import spec
         import worker
 
-        started = time.monotonic()
-        jobs[f"state:{job_id}"] = {"state": "running"}
-        try:
+        def work() -> None:
             image = worker.fetch_image(job["image_url"]) if self.mode == "image-to-video" else None
-            frames = worker.render(self.pipe, job, image, lambda p: jobs.put(f"state:{job_id}", {"state": "running", "progress": p}))
-            worker.write_mp4(frames, Path("/videos") / f"{job_id}.mp4")
-            videos.commit()
+            total = len(job["shots"]) or 1
+            frames = worker.render(self.pipe, job, image, lambda p: report(job_id, p / total), spec.shot_prompts(job)[0])
+            if total == 1:
+                self.save(job_id, job, [frames])
+            elif self.mode == "image-to-video":
+                self.finish(job_id, job, frames)
+            else:
+                # Only the image model can continue from a frame, and it lives on another GPU.
+                np.save(VIDEOS / f"{job_id}.npy", frames)
+                videos.commit()
+                if not is_canceled(job_id):
+                    call = Engine(mode="image-to-video").continue_video.spawn(job_id, job)
+                    jobs[f"call:{job_id}"] = call.object_id
+
+        self.guard(job_id, work)
+
+    @modal.method()
+    def continue_video(self, job_id: str, job: dict) -> None:
+        """Takes over a long video after its first shot."""
+        import numpy as np
+
+        def work() -> None:
+            videos.reload()
+            first = VIDEOS / f"{job_id}.npy"
+            frames = np.load(first)
+            first.unlink()
+            self.finish(job_id, job, frames)
+
+        self.guard(job_id, work)
+
+    def finish(self, job_id: str, job: dict, first) -> None:
+        import worker
+
+        def clips():
+            yield first
+            for clip in worker.continue_shots(self.pipe, job, first[-1], 1, lambda p: report(job_id, p)):
+                yield clip
+                if is_canceled(job_id):
+                    raise Canceled
+
+        self.save(job_id, job, clips())
+
+    def save(self, job_id: str, job: dict, clips) -> None:
+        import worker
+
+        worker.write_mp4(clips, VIDEOS / f"{job_id}.mp4", job["resolution"])
+        videos.commit()
+        jobs[f"state:{job_id}"] = {"state": "succeeded"}
+
+    def guard(self, job_id: str, work) -> None:
+        import worker
+
+        if is_canceled(job_id):
+            return
+        started = time.monotonic()
+        try:
+            work()
+        except Canceled:
+            return
         except worker.BadInput as error:
             jobs[f"state:{job_id}"] = {"state": "failed", "code": "bad_input", "message": str(error)}
-            return
-        jobs[f"state:{job_id}"] = {"state": "succeeded"}
-        print(f"{job_id}: {job['resolution']}, {job['duration']} s of video in {time.monotonic() - started:.0f} s")
+        print(f"{job_id}: {self.mode} worked for {time.monotonic() - started:.0f} s")
 
 
 class ModalBackend:
@@ -103,7 +173,9 @@ class ModalBackend:
         call_id = jobs.get(f"call:{job_id}")
         if call_id is None:
             return None
-        finished = ("succeeded", "failed", "canceled")
+        if is_canceled(job_id):
+            return {"state": "canceled"}
+        finished = ("succeeded", "failed")
         status = jobs.get(f"state:{job_id}") or {"state": "queued"}
         if status["state"] in finished:
             return status
@@ -119,8 +191,9 @@ class ModalBackend:
         return final if final and final["state"] in finished else status
 
     def cancel(self, job_id: str) -> None:
+        # The mark also stops a long video that is moving between GPUs right now.
+        jobs[f"canceled:{job_id}"] = True
         modal.FunctionCall.from_id(jobs[f"call:{job_id}"]).cancel()
-        jobs[f"state:{job_id}"] = {"state": "canceled"}
 
     def read_video(self, job_id: str) -> Iterator[bytes]:
         try:
@@ -142,5 +215,5 @@ def api():
 def delete_old_videos() -> None:
     """Aividify copies each video into its own storage within minutes."""
     for entry in videos.listdir("/"):
-        if entry.path.endswith(".mp4") and entry.mtime < time.time() - KEEP_VIDEOS_SECONDS:
+        if entry.mtime < time.time() - KEEP_VIDEOS_SECONDS:
             videos.remove_file(entry.path)

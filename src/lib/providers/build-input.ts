@@ -16,7 +16,7 @@ const scale = (range: NonNullable<RequestMap["motion"]>, value: number) => {
 };
 
 /** Translates neutral settings into the JSON body one provider model expects. */
-export function buildInput({ map, prompt, settings: s, imageUrl, videoUrl }: Omit<GenerationRequest, "mode" | "webhookUrl">) {
+export function buildInput({ map, prompt, settings: s, shots, imageUrl, videoUrl }: Omit<GenerationRequest, "mode" | "webhookUrl">) {
   const input: Record<string, unknown> = {};
   for (const [path, value] of Object.entries(map.static ?? {})) put(input, path, value);
   const field = (name: keyof RequestMap["fields"], value: unknown) => {
@@ -24,6 +24,7 @@ export function buildInput({ map, prompt, settings: s, imageUrl, videoUrl }: Omi
     if (path && value !== undefined && value !== "") put(input, path, value);
   };
   field("prompt", prompt);
+  field("shots", shots);
   field("negative_prompt", s.negativePrompt);
   field("seed", s.seed);
   field("audio", s.audio);

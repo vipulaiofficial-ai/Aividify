@@ -3,6 +3,7 @@ import { buildInput } from "@/lib/providers/build-input";
 import { capabilitiesSchema, requestMapSchema, type Capabilities, type ModelView } from "@/lib/generation/schema";
 import { durationOptions, fitSettings, quote, settingsProblem } from "@/lib/generation/settings";
 import { composePrompt } from "@/lib/generation/options";
+import { planShots } from "@/lib/generation/shots";
 import { adminDb } from "@/lib/supabase/admin";
 
 const { data } = await adminDb().from("ai_models").select("*");
@@ -71,5 +72,33 @@ describe("settings", () => {
   it("adds presets to the prompt", () => {
     expect(composePrompt({ prompt: "A fox runs.", camera: "orbit", light: "neon" })).toBe("A fox runs. Camera orbits around the subject. Neon lighting with colored reflections.");
     expect(composePrompt({ prompt: "" })).toBe("");
+  });
+});
+
+describe("long videos", () => {
+  const caps = { shot_seconds: 5, prompt_max: 2000 };
+  it("leaves single shots alone", () => {
+    expect(planShots("A boat.", {}, caps, 5)).toBeUndefined();
+    expect(planShots("A boat.", {}, { prompt_max: 2000 }, 50)).toBeUndefined();
+  });
+  it("gives every shot its part of the story, in order, with the characters and presets", () => {
+    const story = Array.from({ length: 10 }, (_, i) => `Mira does thing ${i}.`).join(" ");
+    const shots = planShots(`${story}\nCharacters: Mira is a tall sailor in a red coat.`, { shot: "low_angle" }, caps, 50)!;
+    expect(shots).toHaveLength(10);
+    shots.forEach((s, i) => {
+      expect(s).toContain(`thing ${i}.`);
+      expect(s).toContain("red coat");
+      expect(s).toContain("ow-angle hero shot");
+    });
+  });
+  it("shares out a longer story without losing a sentence, and stretches a short one", () => {
+    const long = planShots(Array.from({ length: 25 }, (_, i) => `Beat ${i}!`).join(" "), {}, caps, 60)!;
+    expect(long).toHaveLength(12);
+    expect(long.join(" ").match(/Beat \d+!/g)).toHaveLength(25);
+    const short = planShots("एक राजा जंगल में चलता है। उसे शेर मिलता है।", {}, caps, 50)!;
+    expect(short.slice(0, 5).every((s) => s.includes("राजा"))).toBe(true);
+    expect(short.slice(5).every((s) => s.includes("शेर"))).toBe(true);
+    expect(new Set(short).size).toBe(10);
+    expect(planShots("Characters: a red fox", {}, caps, 50)![0]).toBe("a red fox.");
   });
 });

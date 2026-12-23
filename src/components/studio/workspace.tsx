@@ -38,7 +38,7 @@ export function Workspace({ workflow, models, plan, credits, initialJobs }: {
   const [input, setInput] = useState<AssetView | null>(null);
   const [performance, setPerformance] = useState<AssetView | null>(null);
   const [driven, setDriven] = useState(false);
-  const [wanted, setWanted] = useState<Partial<Settings>>({ aspect: workflow === "social" ? "9:16" : "16:9", resolution: 720, duration: 5 });
+  const [wanted, setWanted] = useState<Partial<Settings>>({ aspect: workflow === "social" ? "9:16" : "16:9", resolution: 720 });
   const [modelId, setModelId] = useState<string>();
   const [count, setCount] = useState(1);
   const [advanced, setAdvanced] = useState(false);
@@ -172,6 +172,11 @@ export function Workspace({ workflow, models, plan, credits, initialJobs }: {
                       <p className="mb-1.5 text-sm font-medium">Duration</p>
                       <Chips label="Duration" value={settings.duration} onChange={(duration) => duration && set({ duration })}
                         options={allDurations.map((d) => ({ value: d, label: `${d} s`, disabled: d > plan.max_duration, title: d > plan.max_duration ? `Not in the ${plan.name} plan` : undefined }))} />
+                      {caps.shot_seconds && settings.duration > caps.shot_seconds && (
+                        <p className="mt-2 text-sm text-faint">
+                          Made from {settings.duration / caps.shot_seconds} joined shots of {caps.shot_seconds} seconds. Write one sentence for each. A line that starts with &ldquo;Characters:&rdquo; is repeated in every shot.
+                        </p>
+                      )}
                     </>
                   ) : (
                     <Slider label="Duration" value={settings.duration} min={allDurations[0]} max={Math.max(allDurations[0], Math.min(allDurations.at(-1)!, plan.max_duration))} step={1} format={(v) => `${v} seconds`} onChange={(duration) => set({ duration })} />

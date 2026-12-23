@@ -2,7 +2,17 @@
 
 `engine/` runs the open-weight model Wan 2.2 A14B on a GPU server in our own [Modal](https://modal.com) account. No video API company is involved. Modal rents the GPU by the second and stops it when nobody is generating.
 
-It makes silent 3 or 5 second clips from text or from an image, in 480p or 720p, at 16 frames a second.
+It makes silent videos of 3, 5, 50 or 60 seconds from text or from an image, in 480p or 720p, at 16 frames a second.
+
+## Videos of 50 and 60 seconds
+
+The model makes 5 seconds at a time, so the engine makes 10 or 12 shots and joins them into one file.
+
+- Write one sentence for each shot. With fewer sentences, one sentence covers several shots.
+- A line that starts with `Characters:` is repeated in every shot: `Characters: Mira, a tall sailor in a red coat`.
+- Each shot starts from the last frame of the one before, which keeps the people and the place alike. The match isn't perfect: faces and colors drift slowly, and a sudden change of place comes out as a morph, not a clean cut.
+- The file stays under 40 MB. Supabase's free plan takes 50 MB per file and 1 GB in all, so it holds at least 25 of these videos.
+- They cost 100 credits at 480p and 250 at 720p for 50 seconds. The free plan stays at 5 seconds, because it gives 50 credits a month.
 
 ## Set it up
 
@@ -30,7 +40,26 @@ Modal charged $0.000942 a second for the RTX PRO 6000 in December 2026, or about
 
 These are estimates. The 480p time comes from a [published test](https://unified-sciences.com/blog/video-distillation/) on an older GPU, an A100: 48 seconds. The 720p time is scaled from it. We haven't measured either on our own server.
 
+| One 50 second video | 480p | 720p |
+| --- | --- | --- |
+| While the GPUs are already running | about $0.50 | about $1.70 |
+| Alone, with start-up of both GPUs | about $0.85 | about $2.00 |
+| How many fit in $30 a month | about 35 to 55 | about 15 |
+
 Downloading the models costs a few dollars at most, once. Their storage fits in Modal's free 1 TiB.
+
+### Without a payment card
+
+We found no free way that is dependable enough for the site.
+
+| Service | Without a card | Problem |
+| --- | --- | --- |
+| [Hugging Face ZeroGPU](https://huggingface.co/docs/hub/spaces-zerogpu) | 5 minutes of GPU a day, on an account older than 30 days | One 50 second video needs about 8 to 10 minutes, so about 15 a month at best. Meant for demos. [One user](https://discuss.huggingface.co/t/free-account-31-days-old-email-verified-0-spaces-not-offered-zerogpu-gradio-sdk-gated-as-paid/190930) reports that the option isn't offered to them. |
+| [Lightning AI](https://www.usagepricing.com/blueprint/lightning-ai) | $5 once | About one hour of GPU, so a handful of videos |
+| [Google Colab](https://research.google.com/colaboratory/faq.html) | A small GPU | The rules forbid serving a website from it |
+| Kaggle | About 30 hours a week on small GPUs | Notebooks only, with no way to serve a website. We couldn't read its terms on commercial use. |
+
+ZeroGPU could work for a personal test. It would need its own version of the engine.
 
 ## Why Wan 2.2
 

@@ -19,7 +19,7 @@ export function PlanGrid({ plans, action, highlight }: { plans: Plan[]; action: 
           <ul className="mt-5 mb-6 flex-1 space-y-2.5 text-[15px]">
             {[
               plan.contact_sales ? null : `${number(plan.monthly_credits)} credits each month`,
-              `Up to ${resolutionLabel(plan.max_resolution)}, ${plan.max_duration} seconds per shot`,
+              `Up to ${resolutionLabel(plan.max_resolution)}, ${plan.max_duration} seconds per video`,
               `${plan.max_concurrent_jobs} ${plan.max_concurrent_jobs === 1 ? "generation" : "generations"} at a time`,
               ...plan.features,
             ].filter(Boolean).map((line) => (

@@ -5,6 +5,7 @@ import { getAdapter, getProviderKey, logProviderError } from "@/lib/providers";
 import { ProviderError, type ProviderAdapter } from "@/lib/providers/types";
 import { signedUrl, storeRemoteVideo } from "@/lib/media/storage";
 import { inspectMedia } from "@/lib/media/inspect";
+import { planShots } from "@/lib/generation/shots";
 import type { Settings } from "@/lib/generation/settings";
 import type { Job } from "@/lib/types";
 
@@ -60,15 +61,17 @@ async function assetUrl(id: string | null, userId: string) {
 }
 
 async function submit(job: Job, adapter: ProviderAdapter, key: string) {
-  const { data: model } = await adminDb().from("ai_models").select("request_map").eq("id", job.model_id).single();
+  const { data: model } = await adminDb().from("ai_models").select("request_map, capabilities").eq("id", job.model_id).single();
   // For Act-Two style models the character image is the input and the performance video is the reference.
   const [input, reference] = await Promise.all([assetUrl(job.input_asset_id, job.user_id), assetUrl(job.reference_asset_id, job.user_id)]);
+  const settings = job.params.settings as Settings;
   await rpc("job_submitting", lock(job));
   const submission = await adapter.submit(key, {
     mode: job.mode,
     map: model!.request_map,
     prompt: job.prompt,
-    settings: job.params.settings as Settings,
+    settings,
+    shots: planShots(String(job.params.user_prompt ?? job.prompt), job.params.presets ?? {}, model!.capabilities, settings.duration),
     imageUrl: job.mode === "video_to_video" ? undefined : input,
     videoUrl: job.mode === "video_to_video" ? input : reference,
     webhookUrl: env.webhooksReachable && adapter.verifyWebhook ? `${env.appUrl}/api/webhooks/providers/${adapter.id}?job=${job.id}` : undefined,

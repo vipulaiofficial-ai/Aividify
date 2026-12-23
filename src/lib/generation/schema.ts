@@ -16,6 +16,10 @@ export const capabilitiesSchema = z.strictObject({
       z.strictObject({ values: z.array(z.number().int().positive()).min(1) }),
     ])
     .optional(),
+  /** Used when the user has not picked a length. */
+  default_duration: z.number().int().positive().optional(),
+  /** Longer videos are joined from shots of this many seconds, each with its own prompt. */
+  shot_seconds: z.number().int().positive().optional(),
   /** Per mode. Missing means the output follows the input's shape. */
   aspect_ratios: z.partialRecord(z.enum(MODES), z.array(aspect).min(1)).optional(),
   resolutions: z.array(resolution).min(1),
@@ -37,7 +41,7 @@ const range = z.strictObject({ field: z.string(), from: z.number(), to: z.number
 /** Says how our neutral settings become a provider's JSON body, so most new models need no code. */
 export const requestMapSchema = z.strictObject({
   endpoints: z.partialRecord(z.enum(MODES), z.string().regex(/^[\w./-]+$/)),
-  fields: z.partialRecord(z.enum(["prompt", "negative_prompt", "seed", "image", "video", "audio"]), z.string()),
+  fields: z.partialRecord(z.enum(["prompt", "shots", "negative_prompt", "seed", "image", "video", "audio"]), z.string()),
   duration: z.strictObject({ field: z.string(), format: z.enum(["string", "number", "seconds"]) }).optional(),
   aspect: z.strictObject({ field: z.string(), values: z.record(z.string(), z.string()).optional() }).optional(),
   resolution: z.strictObject({ field: z.string(), values: z.record(z.string(), z.string()).optional() }).optional(),

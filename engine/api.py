@@ -10,7 +10,7 @@ from typing import Protocol
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
-from spec import ImageJob, Job, TextJob, is_blocked
+from spec import ImageJob, Job, TextJob, is_blocked, shot_prompts
 
 LINK_SECONDS = 6 * 3600
 MIN_KEY_LENGTH = 24
@@ -43,9 +43,10 @@ def create_api(backend: Backend, key: str) -> FastAPI:
     private = [Depends(authorize)]
 
     def start(mode: str, job: Job) -> dict:
-        if is_blocked(job.prompt):
+        data = job.model_dump(mode="json")
+        if any(is_blocked(text) for text in [job.prompt, *shot_prompts(data)]):
             raise HTTPException(422, "The content policy doesn't allow sexual content.")
-        return {"id": backend.start(mode, job.model_dump(mode="json"))}
+        return {"id": backend.start(mode, data)}
 
     def find(job_id: str) -> dict:
         status = backend.status(job_id) if re.fullmatch(r"[0-9a-f]{32}", job_id) else None
