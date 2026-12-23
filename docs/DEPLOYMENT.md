@@ -24,11 +24,13 @@ Host it anywhere that runs Next.js on Node 22. Set every value from `.env.exampl
 - `npm run secrets` creates `ENCRYPTION_KEY` and `CRON_SECRET`. **Back up `ENCRYPTION_KEY`.** Without it, saved provider keys can't be opened and must be entered again.
 - `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY` and `ANTHROPIC_API_KEY` are server secrets.
 
+On Vercel, `vercel.json` runs the app's functions in Stockholm (`arn1`), next to a Supabase project in `eu-north-1`. If your Supabase project is in another region, change it to [the closest one](https://vercel.com/docs/regions#region-list).
+
 ## 3. The background worker
 
 Open pages and webhooks move jobs along, but only the worker guarantees that jobs finish, time out and get refunded when nobody is watching. Choose one:
 
-- **Vercel Pro**: add `vercel.json`. The free plan allows only daily jobs and refuses this file.
+- **Vercel Pro**: add this entry to `vercel.json`. The free plan allows only daily jobs and refuses it.
   ```json
   { "crons": [{ "path": "/api/cron/worker", "schedule": "* * * * *" }] }
   ```
@@ -86,6 +88,8 @@ Everything above can be done in a browser, a phone's included.
 | Supabase | 1 GB of files, 50 MB per file, 5 GB of traffic, paused after a week without use | Pro: from $25 a month |
 
 Vercel Hobby can't deploy a private repository that an organization owns, and for other private repositories every commit author must own the Vercel account. A public repository has no such limit.
+
+To connect a repository that belongs to a personal GitHub account, sign in to Vercel with that account. [Collaborators can't connect it](https://vercel.com/docs/git/vercel-for-github#check-your-repository-permissions).
 
 Checked in December 2026.
 
