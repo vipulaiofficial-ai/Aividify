@@ -28,7 +28,7 @@ A model is a row in `ai_models`. Edit an existing one in **Admin > Models**. Its
 }
 ```
 
-`src/lib/generation/schema.ts` lists every option. To add a model from fal, Replicate or Runway, insert a row in a new migration. `supabase/migrations/20261223000004_catalogue.sql` has twelve examples.
+`src/lib/generation/schema.ts` lists every option. Our own engine (`aividify`) is described in [ENGINE.md](ENGINE.md). To add a model from fal, Replicate or Runway, insert a row in a new migration. `supabase/migrations/20261223000004_catalogue.sql` has twelve examples.
 
 ## Add a provider
 

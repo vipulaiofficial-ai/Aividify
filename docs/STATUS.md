@@ -19,6 +19,7 @@ Tested in Chrome against a local Supabase.
 | Feature | What to add | How far it was tested |
 | --- | --- | --- |
 | Generating video, in every mode | A fal, Replicate or Runway key in Admin > Providers | Against a stand-in server that imitates the three APIs. **Not against the live services.** |
+| Our own video engine | A Modal account, see [ENGINE.md](ENGINE.md) | Its code ran on a CPU with tiny random models. **Not on a GPU with the real model yet.** |
 | Plans and credit packs | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, a price id per plan | Crediting logic only. **No live or test-mode Stripe checkout was run.** |
 | Claude script assistant | `ANTHROPIC_API_KEY` | **Not called.** Without it the built-in splitter is used. |
 | Emails to real people | SMTP in Supabase | Local mail viewer only |

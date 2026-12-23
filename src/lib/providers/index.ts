@@ -1,12 +1,13 @@
 import "server-only";
 import { adminDb } from "@/lib/supabase/admin";
 import { decryptSecret } from "@/lib/crypto";
+import { aividify } from "./aividify";
 import { fal } from "./fal";
 import { replicate } from "./replicate";
 import { runway } from "./runway";
 import type { ProviderAdapter } from "./types";
 
-const adapters: Record<string, ProviderAdapter> = { fal, replicate, runway };
+const adapters: Record<string, ProviderAdapter> = { aividify, fal, replicate, runway };
 
 export const getAdapter = (providerId: string): ProviderAdapter | undefined => adapters[providerId];
 

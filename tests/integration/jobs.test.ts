@@ -4,7 +4,7 @@ import { adminDb } from "@/lib/supabase/admin";
 import { cancelJob, runWorker } from "@/lib/jobs/worker";
 import { createGeneration, listJobs, type GenerationInput } from "@/lib/jobs/service";
 import { getAdapter } from "@/lib/providers";
-import { falKeys, GOOD_KEY, replicateSecret, startMockProvider } from "../support/mock-provider";
+import { ENGINE_KEY, falKeys, GOOD_KEY, replicateSecret, startMockProvider } from "../support/mock-provider";
 import { account, connectProviders, createUser } from "../support/users";
 
 const db = adminDb();
@@ -38,7 +38,7 @@ async function step(id: string, times = 1) {
 }
 
 describe("generation lifecycle", () => {
-  for (const [modelId, resolution] of [["wan-2.5", 720], ["wan-2.7", 720], ["runway-gen4.5", 720]] as const) {
+  for (const [modelId, resolution] of [["aividify-1", 720], ["wan-2.5", 720], ["wan-2.7", 720], ["runway-gen4.5", 720]] as const) {
     it(`runs ${modelId} from request to stored video, charging once`, async () => {
       const user = await createUser({ plan: "creator", credits: 500 });
       const start = await account(user.id);
@@ -206,6 +206,36 @@ describe("limits", () => {
     const [owner, thief] = [await createUser(), await createUser()];
     const { data } = await db.from("assets").insert({ user_id: owner.id, kind: "image", status: "ready", name: "a.png", path: `${owner.id}/a.png`, mime: "image/png", size_bytes: 10 }).select("id").single();
     await refuse(thief.id, { modelId: "runway-gen4-turbo", mode: "image_to_video", inputAssetId: data!.id }, "MISSING_FILE");
+  });
+});
+
+describe("our own engine", () => {
+  const engine = getAdapter("aividify")!;
+  it("sends the settings the engine expects", async () => {
+    const user = await createUser();
+    const [job] = await createGeneration(user.id, request({ modelId: "aividify-1", settings: { aspect: "9:16", resolution: 480, duration: 3, seed: 7 } }));
+    await step(job.id);
+    expect(mock.state.submissions).toEqual([{
+      path: "/aividify/v1/text-to-video",
+      body: { prompt: "A paper boat in the rain.", seed: 7, duration: 3, aspect_ratio: "9:16", resolution: "480p" },
+    }]);
+  });
+  it("refunds a cancel only while the job waits for a GPU", async () => {
+    const user = await createUser({ plan: "creator", credits: 200 });
+    for (const [polls, credit] of [[1, "refunded"], [3, "charged"]] as const) {
+      mock.state.behavior = "never";
+      const [job] = await createGeneration(user.id, request({ modelId: "aividify-1" }));
+      await step(job.id, polls);
+      expect(await cancelJob(job.id, user.id)).toBe("canceled");
+      expect((await get(job.id)).credit_state).toBe(credit);
+    }
+  });
+  it("checks the key, and refuses one without a safe address", async () => {
+    await expect(engine.checkKey(ENGINE_KEY)).resolves.toBeUndefined();
+    await expect(engine.checkKey(`${ENGINE_KEY}x`)).rejects.toMatchObject({ code: "auth" });
+    for (const key of [GOOD_KEY, "https://engine.example", "http://engine.example#secret", "https://engine.example#"]) {
+      await expect(engine.checkKey(key), key).rejects.toMatchObject({ code: "key_format" });
+    }
   });
 });
 

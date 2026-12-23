@@ -1,0 +1,60 @@
+name: Video engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Start or update the engine, or stop it
+        type: choice
+        options: [deploy, stop]
+        default: deploy
+
+permissions:
+  contents: read
+
+concurrency: video-engine
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    defaults:
+      run:
+        working-directory: engine
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.7.1
+      - name: Stop
+        if: inputs.action == 'stop'
+        run: modal app stop aividify-engine --yes
+      - name: Save the engine key
+        if: inputs.action == 'deploy'
+        env:
+          AIVIDIFY_ENGINE_KEY: ${{ secrets.AIVIDIFY_ENGINE_KEY }}
+        run: |
+          if [ "${#AIVIDIFY_ENGINE_KEY}" -lt 24 ]; then
+            echo "::error::Add a repository secret named AIVIDIFY_ENGINE_KEY with at least 24 letters and numbers."
+            exit 1
+          fi
+          modal secret create aividify-engine AIVIDIFY_ENGINE_KEY="$AIVIDIFY_ENGINE_KEY" --force
+      - name: Download the models (only the first time)
+        if: inputs.action == 'deploy'
+        run: modal run app.py::prepare_models
+      - name: Publish
+        if: inputs.action == 'deploy'
+        run: |
+          modal deploy app.py | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9-]+--aividify-engine\.modal\.run' deploy.log | head -1)
+          {
+            echo "## The engine is live"
+            echo "In Aividify, open **Admin > Providers > Aividify Engine** and paste this, with your own key after the #:"
+            echo
+            echo "\`${url}#YOUR_AIVIDIFY_ENGINE_KEY\`"
+          } >> "$GITHUB_STEP_SUMMARY"

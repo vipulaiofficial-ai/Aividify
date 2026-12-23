@@ -4,6 +4,7 @@ An AI video studio: text, image and video to video, character animation, stories
 
 - [What works and what needs setup](docs/STATUS.md)
 - [Go live](docs/DEPLOYMENT.md)
+- [Run our own video engine](docs/ENGINE.md)
 - [Add or change AI models](docs/PROVIDERS.md)
 
 ## Run it on your computer
@@ -38,12 +39,20 @@ npm run build && npm run test:e2e  # main workflows in Chrome (needs ffmpeg)
 
 The browser tests overwrite provider keys in the local database.
 
+The engine's own tests need Python 3.12. The ones that run the model code are skipped unless `torch` and `diffusers` are installed.
+
+```bash
+pip install pytest fastapi httpx
+pytest engine/tests
+```
+
 ## Where things are
 
 | Path | What it holds |
 | --- | --- |
 | `src/app` | Pages and API routes |
 | `src/lib/providers` | One adapter per AI provider |
+| `engine` | Our own video engine, which runs on a GPU server |
 | `src/lib/jobs` | Creating, running, finishing and refunding generations |
 | `src/lib/editor` | Timeline model, live preview, export |
 | `supabase/migrations` | Tables, access policies, credit functions, starting plans and models |
