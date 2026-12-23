@@ -24,11 +24,13 @@ Host it anywhere that runs Next.js on Node 22. Set every value from `.env.exampl
 - `npm run secrets` creates `ENCRYPTION_KEY` and `CRON_SECRET`. **Back up `ENCRYPTION_KEY`.** Without it, saved provider keys can't be opened and must be entered again.
 - `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY` and `ANTHROPIC_API_KEY` are server secrets.
 
+On Vercel, `vercel.json` runs the app's functions in Stockholm (`arn1`), next to a Supabase project in `eu-north-1`. If your Supabase project is in another region, change it to [the closest one](https://vercel.com/docs/regions#region-list).
+
 ## 3. The background worker
 
 Open pages and webhooks move jobs along, but only the worker guarantees that jobs finish, time out and get refunded when nobody is watching. Choose one:
 
-- **Vercel Pro**: add `vercel.json`. The free plan allows only daily jobs and refuses this file.
+- **Vercel Pro**: add this entry to `vercel.json`. The free plan allows only daily jobs and refuses it.
   ```json
   { "crons": [{ "path": "/api/cron/worker", "schedule": "* * * * *" }] }
   ```
